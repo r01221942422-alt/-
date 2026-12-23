@@ -1,0 +1,6 @@
+{
+  "name": "تقارير الإجازات",
+  "description": "نظام إدارة الإجازات وتتبع قرارات الإدارات بكل الخطوات مع تقرير بين فترتين وتصدير ملف إكسيل",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,130 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    function isValidDateStr(d) {
+      return d is string && d.size() == 10 && d.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidStep(s) {
+      return s is map &&
+        s.size() == 6 &&
+        s.stepOrder is int && s.stepOrder >= 1 && s.stepOrder <= 6 &&
+        s.departmentName is string && s.departmentName.size() >= 1 && s.departmentName.size() <= 80 &&
+        s.decision in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        s.decidedBy is string && s.decidedBy.size() <= 100 &&
+        s.decisionDate is string && s.decisionDate.size() <= 10 &&
+        s.notes is string && s.notes.size() <= 300;
+    }
+
+    function isValidStepsList(steps) {
+      return steps is list &&
+        steps.size() >= 1 &&
+        steps.size() <= 6 &&
+        isValidStep(steps[0]) &&
+        (steps.size() < 2 || isValidStep(steps[1])) &&
+        (steps.size() < 3 || isValidStep(steps[2])) &&
+        (steps.size() < 4 || isValidStep(steps[3])) &&
+        (steps.size() < 5 || isValidStep(steps[4])) &&
+        (steps.size() < 6 || isValidStep(steps[5]));
+    }
+
+    function isValidEmployee(data, userId) {
+      return data.size() == 8 &&
+        data.keys().hasAll(['userId', 'code', 'name', 'department', 'jobTitle', 'annualBalance', 'createdAt', 'updatedAt']) &&
+        data.userId == userId &&
+        data.code is string && data.code.size() >= 1 && data.code.size() <= 32 &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 100 &&
+        data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+        data.jobTitle is string && data.jobTitle.size() <= 80 &&
+        data.annualBalance is int && data.annualBalance >= 0 && data.annualBalance <= 365 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidLeaveRequest(data, userId) {
+      return data.size() == 17 &&
+        data.keys().hasAll([
+          'userId', 'recordKind', 'requestType', 'employeeCode', 'employeeName',
+          'department', 'startDate', 'endDate', 'durationDays', 'permitTimeFrom',
+          'permitTimeTo', 'permitHours', 'reason', 'overallStatus', 'steps',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.userId == userId &&
+        data.recordKind in ['LEAVE', 'PERMIT'] &&
+        data.requestType is string && data.requestType.size() >= 1 && data.requestType.size() <= 60 &&
+        data.employeeCode is string && data.employeeCode.size() >= 1 && data.employeeCode.size() <= 32 &&
+        data.employeeName is string && data.employeeName.size() >= 2 && data.employeeName.size() <= 100 &&
+        data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+        isValidDateStr(data.startDate) &&
+        isValidDateStr(data.endDate) &&
+        data.endDate >= data.startDate &&
+        data.durationDays is int && data.durationDays >= 0 && data.durationDays <= 366 &&
+        data.permitTimeFrom is string && data.permitTimeFrom.size() <= 10 &&
+        data.permitTimeTo is string && data.permitTimeTo.size() <= 10 &&
+        data.permitHours is number && data.permitHours >= 0 && data.permitHours <= 24 &&
+        data.reason is string && data.reason.size() <= 300 &&
+        data.overallStatus in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        isValidStepsList(data.steps) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/employees/{employeeId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(employeeId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(employeeId) &&
+        isValidEmployee(request.resource.data, userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(employeeId) &&
+        isValidEmployee(request.resource.data, userId) &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.createdAt == resource.data.createdAt &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['code', 'name', 'department', 'jobTitle', 'annualBalance', 'updatedAt']);
+
+      allow delete: if isOwner(userId) && isValidId(employeeId);
+    }
+
+    match /users/{userId}/requests/{requestId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(requestId);
+
+      allow create: if isOwner(userId) &&
+        isValidId(requestId) &&
+        isValidLeaveRequest(request.resource.data, userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(requestId) &&
+        isValidLeaveRequest(request.resource.data, userId) &&
+        request.resource.data.userId == resource.data.userId &&
+        request.resource.data.createdAt == resource.data.createdAt && (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['steps', 'overallStatus', 'updatedAt']) ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'recordKind', 'requestType', 'employeeCode', 'employeeName',
+            'department', 'startDate', 'endDate', 'durationDays',
+            'permitTimeFrom', 'permitTimeTo', 'permitHours',
+            'reason', 'overallStatus', 'steps', 'updatedAt'
+          ])
+        );
+
+      allow delete: if isOwner(userId) && isValidId(requestId);
+    }
+  }
+}

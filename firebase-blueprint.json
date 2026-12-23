@@ -1,0 +1,74 @@
+{
+  "entities": {
+    "Employee": {
+      "title": "Employee",
+      "description": "Employee record stored per authenticated HR workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "code": { "type": "string", "description": "Unique employee code (1..32 chars)." },
+        "name": { "type": "string", "description": "Employee full name (2..100 chars)." },
+        "department": { "type": "string", "description": "Department or administration name (1..80 chars)." },
+        "jobTitle": { "type": "string", "description": "Optional job title (0..80 chars)." },
+        "annualBalance": { "type": "integer", "description": "Annual leave balance in days (0..365)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "code", "name", "department", "jobTitle", "annualBalance", "createdAt", "updatedAt"]
+    },
+    "ApprovalStep": {
+      "title": "ApprovalStep",
+      "description": "Single department approval step decision inside a leave or permit request.",
+      "type": "object",
+      "properties": {
+        "stepOrder": { "type": "integer", "description": "Order number (1..6)." },
+        "departmentName": { "type": "string", "description": "Department or role name (1..80 chars)." },
+        "decision": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"], "description": "Step decision status." },
+        "decidedBy": { "type": "string", "description": "Approver name (0..100 chars)." },
+        "decisionDate": { "type": "string", "description": "Empty string or YYYY-MM-DD." },
+        "notes": { "type": "string", "description": "Decision notes (0..300 chars)." }
+      },
+      "required": ["stepOrder", "departmentName", "decision", "decidedBy", "decisionDate", "notes"]
+    },
+    "LeavePermitRequest": {
+      "title": "LeavePermitRequest",
+      "description": "Unified leave or permit request with multi-step department decisions.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "recordKind": { "type": "string", "enum": ["LEAVE", "PERMIT"], "description": "Record type: leave or permit." },
+        "requestType": { "type": "string", "description": "Leave or permit category label (1..60 chars)." },
+        "employeeCode": { "type": "string", "description": "Employee code (1..32 chars)." },
+        "employeeName": { "type": "string", "description": "Employee name (2..100 chars)." },
+        "department": { "type": "string", "description": "Employee department (1..80 chars)." },
+        "startDate": { "type": "string", "description": "Start date in YYYY-MM-DD format." },
+        "endDate": { "type": "string", "description": "End date in YYYY-MM-DD format (>= startDate)." },
+        "durationDays": { "type": "integer", "description": "Duration in days (0..366)." },
+        "permitTimeFrom": { "type": "string", "description": "Permit start time HH:mm or empty string." },
+        "permitTimeTo": { "type": "string", "description": "Permit end time HH:mm or empty string." },
+        "permitHours": { "type": "number", "description": "Permit duration in hours (0..24)." },
+        "reason": { "type": "string", "description": "Request reason or notes (0..300 chars)." },
+        "overallStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"], "description": "Overall status derived from steps." },
+        "steps": { "type": "array", "description": "Bounded list of 1..6 department approval step maps." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId", "recordKind", "requestType", "employeeCode", "employeeName",
+        "department", "startDate", "endDate", "durationDays", "permitTimeFrom",
+        "permitTimeTo", "permitHours", "reason", "overallStatus", "steps",
+        "createdAt", "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/employees/{employeeId}": {
+      "schema": { "$ref": "#/entities/Employee" },
+      "description": "User-scoped employees directory."
+    },
+    "/users/{userId}/requests/{requestId}": {
+      "schema": { "$ref": "#/entities/LeavePermitRequest" },
+      "description": "User-scoped leave and permit requests with step-by-step department decisions."
+    }
+  }
+}
